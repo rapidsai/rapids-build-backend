@@ -3,6 +3,7 @@
 
 import os.path
 import platform
+import shutil
 import sys
 from contextlib import contextmanager
 from textwrap import dedent
@@ -78,6 +79,28 @@ def test_remove_rapidsai_from_config():
     assert _remove_rapidsai_from_config(
         {"rapidsai.disable-cuda": "true", "skbuild.build-dir": "build"}
     ) == {"skbuild.build-dir": "build"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="requires Git")
+def test_write_git_commits_preserves_sdist_commit(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    monkeypatch.delenv("GIT_DIR", raising=False)
+    package = tmp_path / "test_project"
+    package.mkdir()
+    commit_file = package / "GIT_COMMIT"
+    commit_file.write_text("a1b2c3\n")
+    config = Mock(commit_files=None)
+
+    _get_git_commit.cache_clear()
+    try:
+        with _write_git_commits(config, "test-project"):
+            contents_during_build = commit_file.read_text()
+    finally:
+        _get_git_commit.cache_clear()
+
+    assert contents_during_build == "a1b2c3\n"
+    assert commit_file.read_text() == "a1b2c3\n"
 
 
 @pytest.mark.parametrize(
